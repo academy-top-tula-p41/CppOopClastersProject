@@ -4,8 +4,13 @@
 #include <vector>
 #include <list>
 #include <exception>
+#include <cmath>
 
 #include <iostream>
+
+#include "Console.h"
+
+#undef max;
 
 struct Point
 {
@@ -27,6 +32,9 @@ class Clusterer
 	
 	template <typename Iterator>
 	Point Centroid(const Iterator begin, const Iterator end);
+
+	template <typename Iterator>
+	void ClusterView(Console& console, Point pointZero, const Iterator begin, const Iterator end, Colors color);
 public:
 	Clusterer(std::string fileName, size_t count);
 
@@ -34,6 +42,8 @@ public:
 	
 	void PointsInit();
 	void MakeClusters();
+
+	void ConsoleView();
 };
 
 inline int Clusterer::Random(int top)
@@ -95,20 +105,101 @@ inline void Clusterer::MakeClusters()
 
 	std::vector<Point> centroids(clustersCount);
 
-	for (int i{}; i < clusters.size(); i++)
-		centroids[i] = Centroid(clusters[i].begin(), clusters[i].end());
+	bool isModified;
 
-	for (int i{}; i < clusters.size(); i++)
+	do {
+		for (int i{}; i < clustersCount; i++)
+			centroids[i] = Centroid(clusters[i].begin(), clusters[i].end());
+
+		/*for (int i{}; i < clustersCount; i++)
+		{
+			std::cout << "Cluster #" << i << ":\n";
+			std::cout << "Centroid: [" << centroids[i].x << "," << centroids[i].y << "]\n";
+
+			for (auto p : clusters[i])
+				std::cout << "\t[" << p.x << "," << p.y << "]\n";
+			std::cout << "\n";
+		}
+		std::cout << "\n--------------------\n\n";*/
+
+		ConsoleView();
+
+		isModified = false;
+
+		std::vector<std::list<Point>> clustersNew(clustersCount);
+
+		for (int clusterOld{}; clusterOld < clustersCount; clusterOld++)
+		{
+			for (auto point = clusters[clusterOld].begin();
+				point != clusters[clusterOld].end(); point++)
+			{
+				double distanceMin{ std::numeric_limits<double>::max() };
+				int centroidIndexMin{};
+
+				for (int centroidIndex{}; centroidIndex < clustersCount; centroidIndex++)
+				{
+					double distance = Distance(*point, centroids[centroidIndex]);
+					if (distance < distanceMin)
+					{
+						distanceMin = distance;
+						centroidIndexMin = centroidIndex;
+					}
+				}
+				clustersNew[centroidIndexMin].push_back(*point);
+				if (centroidIndexMin != clusterOld)
+					isModified = true;
+			}
+		}
+
+		clusters = clustersNew;
+
+	} while (isModified);
+
+	ConsoleView();
+}
+
+inline void Clusterer::ConsoleView()
+{
+	Console console;
+	console.Clear();
+
+	char horizontal = 196;
+	char vertical = 179;
+	char leftTop = 218;
+
+	Point pointZero{ 10, 5 };
+
+	double maxX{}, maxY{};
+	for (auto point : this->points)
 	{
-		std::cout << "Cluster #" << i << ":\n";
-		std::cout << "Centroid: [" << centroids[i].x << "," << centroids[i].y << "]\n";
-
-		for (auto p : clusters[i])
-			std::cout << "\t[" << p.x << "," << p.y << "]\n";
-		std::cout << "\n";
+		if (maxX < point.x)
+			maxX = point.x;
+		if (maxY < point.y)
+			maxY = point.y;
 	}
 
+	for (int y{}; y < std::lround(maxY); y++)
+	{
+		console.WritePosition({ std::lround(pointZero.y) + y, std::lround(pointZero.x) }, 
+								vertical);
+	}
 
+	for (int x{}; x < std::lround(maxX); x++)
+	{
+		console.WritePosition({ std::lround(pointZero.y), std::lround(pointZero.x) + x * 2 },
+								horizontal);
+		console.WritePosition({ std::lround(pointZero.y), std::lround(pointZero.x) + x * 2 + 1 },
+								horizontal);
+	}
+
+	console.WritePosition({ std::lround(pointZero.y), std::lround(pointZero.x) },
+							leftTop);
+
+	ClusterView(console, pointZero, clusters[0].begin(), clusters[0].end(), Colors::Cyan);
+	ClusterView(console, pointZero, clusters[1].begin(), clusters[1].end(), Colors::Red);
+	ClusterView(console, pointZero, clusters[2].begin(), clusters[2].end(), Colors::Yellow);
+
+	console.GetChar();
 }
 
 template<typename Iterator>
@@ -133,4 +224,19 @@ inline Point Clusterer::Centroid(const Iterator begin, const Iterator end)
 	}
 
 	return centroid;
+}
+
+template<typename Iterator>
+inline void Clusterer::ClusterView(Console& console, Point pointZero, const Iterator begin, const Iterator end, Colors color)
+{
+	char pointChar = 219;
+	std::string pointStr(2, pointChar);
+
+	console.Foreground(color);
+
+	for (Iterator it = begin; it != end; it++)
+	{
+		console.WritePosition({ std::lround(pointZero.y + it->y), std::lround(pointZero.x + it->x * 2) },
+								pointStr);
+	}
 }
